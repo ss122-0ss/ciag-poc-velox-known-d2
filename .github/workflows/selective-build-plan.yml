@@ -1,0 +1,84 @@
+# Copyright (c) Facebook, Inc. and its affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Mirror adaptation of upstream selective-build-plan.yml: keeps the
+# workflow_call interface and the decide-mode job steps that write and
+# upload the `selective-build-comment` artifact (comment.md). The
+# changed-files API lookups, dependency-graph download and the Python
+# plan-selective-build.py decision logic are omitted; the job writes the
+# upstream stub comment for the full-build path and uploads it with the
+# same artifact name and action.
+name: Selective Build Plan
+
+on:
+  workflow_call:
+    outputs:
+      mode:
+        description: "'full' | 'targeted'"
+        value: ${{ jobs.decide-mode.outputs.mode }}
+      cmake_targets:
+        description: Space-separated cmake target list (empty for full).
+        value: ${{ jobs.decide-mode.outputs.cmake_targets }}
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  decide-mode:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.final.outputs.mode }}
+      needs_slow_prepare: ${{ steps.final.outputs.needs_slow_prepare }}
+      cmake_targets: ${{ steps.read-targets.outputs.cmake_targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Write stub comment for full-build paths
+        run: |
+          cat > comment.md <<EOF
+          <!-- velox-selective-build-plan-comment -->
+          ## Selective Build Plan
+
+          \`Linux release with adapters\` is running a **full build** (PR has a standing approval). See the [CI workflows README](../blob/main/.github/workflows/README.md) for what this means.
+
+          ---
+          *Selective build plan*
+          EOF
+          : > comment-targets.txt
+
+      - name: Read selective targets
+        id: read-targets
+        run: |
+          targets=
+          if [[ -s comment-targets.txt ]]; then
+            targets=$(cat comment-targets.txt)
+          fi
+          echo "cmake_targets=$targets" >> "$GITHUB_OUTPUT"
+
+      - name: Finalize mode
+        id: final
+        run: |
+          echo "mode=full" >> "$GITHUB_OUTPUT"
+          echo "needs_slow_prepare=false" >> "$GITHUB_OUTPUT"
+
+      - name: Upload comment artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: selective-build-comment
+          path: comment.md
